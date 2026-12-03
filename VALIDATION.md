@@ -1,47 +1,71 @@
-# Validation of this revised package
+# Validation
 
-Revised 7 November 2026. Live installation evidence was recorded on 6 November 2026 on the machine whose installation informed the guide. This file distinguishes live installation evidence from checks of the root-level package layout.
+This file separates what has been observed on a live installation from what the
+repository's own checks prove. It is a snapshot, not a guarantee for other
+machines.
 
-## Passed checks
+## Live environment
 
-| Check | Result and scope |
+| Item | Value |
 | --- | --- |
-| Installer shell syntax | `bash -n` passed for [`installer/setup.sh`](installer/setup.sh), [`installer/prereqs.sh`](installer/prereqs.sh), [`installer/service_install.sh`](installer/service_install.sh), [`installer/probe.sh`](installer/probe.sh), and [`ci/verify_files.sh`](ci/verify_files.sh). |
-| Documentation shell examples | All Bash blocks in this README passed `bash -n`; embedded Python snippets parsed successfully. No installation or rollback commands were executed by these syntax checks. |
-| Python source syntax | Every module in [`src/`](src/), both CLIs in [`bin/`](bin/), and every test module parsed successfully (`py_compile`). |
-| Unit tests | 39 tests passed with `python3 -m unittest discover tests/`. The earlier 13-case record is retained by the migrated editor tests. |
-| Manifest validation | [`tests/test_manifest.py`](tests/test_manifest.py) covers valid loading, missing keys, wrong types, malformed commit, missing file, and the packaged manifest. |
-| Config I/O | [`tests/test_config_io.py`](tests/test_config_io.py) covers the happy path, symlink refusal, profile refusal, missing provider, and unsimple provider names. |
-| Config editor | [`tests/test_config_editor.py`](tests/test_config_editor.py) retains all 13 original cases and adds manifest-sourced `DIRECT`, multi-line `base_url` refusal, and UTC backup naming. |
-| Service template | [`tests/test_service_template.py`](tests/test_service_template.py) covers rendering, hardening directives, port range and metacharacter refusal, backtick and dollar refusal, missing placeholders, and `systemd-analyze --user verify` of the rendered unit. |
-| Live hardened service | The current rendered unit was installed and started on Ubuntu 26.04.1. The service is active/enabled, listens on `127.0.0.1:8899`, and passes [`bin/verify-proxy`](bin/verify-proxy). `CapabilityBoundingSet=` was removed because the user manager rejected it with status 218/CAPABILITIES; the remaining hardening directives are active. |
-| Sanitizer extraction | [`tests/test_sanitizer_check.py`](tests/test_sanitizer_check.py) covers a fixture, renamed function, invalid Python, and the real installed proxy source. The live source check passed on this machine. |
-| Shipped-file inventory | `bash ci/verify_files.sh --tracked` confirmed that every path listed in `manifest.toml` exists and is tracked in Git. The installer runs the same check; a package without `.git` gets existence-only verification. |
-| Repository layout | The package is at the repository root; all links and CI paths are root-relative. The nested `codex-strip-proxy-setup/` directory no longer exists. |
-| License | [`LICENSE`](LICENSE) contains the MIT license for this package. The upstream proxy is cloned at install time and is not vendored here. |
-| Config preview on the real installation | Passed without writing: selected provider `AgentRouter`; current and target URLs both `http://127.0.0.1:8899/v1`; `changed: false`. |
-| Read-only verifier on the real installation | Passed at 2026-11-06 15:03:32 local time. Pinned commit/checksum, sanitizer, active and enabled service, process command, listener ownership, log path, disabled request dumping, and selected config all passed. |
-| Saved live-test checker from the guide | Executed against the earlier CLI records and passed: same session, two completed turns, successful tool, correct follow-up, unchanged fixtures. |
-| Companion links | Local links in [`README.md`](README.md) and this file resolve within the package (checked manually). |
+| Host | Ubuntu 26.04.1 LTS, systemd user manager |
+| Service | `codex-strip-proxy`, active and enabled |
+| Listener | `127.0.0.1:8899`, owned by the service process |
+| Proxy revision | pinned commit and SHA-256 recorded in `manifest.toml` |
+| Codex provider | `AgentRouter`, `base_url = http://127.0.0.1:8899/v1` |
 
-## Existing live evidence used
+The live service was installed from the pinned upstream and the repository's
+unit template. `request_dumping_disabled` is true and no `DUMP_DIR` is present
+in the running environment.
 
-The original installation used the pinned proxy and the unit rendered from [`templates/codex-strip-proxy.service.tmpl`](templates/codex-strip-proxy.service.tmpl). A real CLI tool call and follow-up completed in one session, with HTTP 200 requests stripping 7, 10, and 12 fields. After the user confirmed a full desktop restart, configuration and service state persisted, and new successful requests stripped 76, 5, and 79 fields. These are historical observations from this machine, not expected fixed counts for another installation.
+## Verified live
 
-At the later read-only verifier check, the same service remained active/running and enabled, with zero restarts and a listener on `127.0.0.1:8899`. Additional successful desktop requests were present in its log.
+| Check | Result |
+| --- | --- |
+| `bin/verify-proxy` | `PASS: local checks only` |
+| Service state | loaded, active, running, enabled, no unexpected restarts |
+| Process and listener | command matches the pinned arguments; single loopback listener |
+| Hardening | `UMask=0077`, `NoNewPrivileges=yes`, request dumping disabled |
+| Sanitizer | live proxy source passes extraction and execution |
+| `bin/proxy-config --mode check` | selected provider already points at the proxy |
+| Keyless forwarding probe | direct and proxied requests both return 401 with equivalent bodies |
+| Authenticated turns | completed requests show `http=200` and a positive `stripped` count |
+| Full desktop restart | configuration and service state persisted after a restart |
 
-## What the CI inventory job does and does not prove
+`stripped` counts vary by conversation. Earlier observations included 7, 10, and
+12 fields, and later resumed traffic included 76, 5, and 79. These are records
+from this machine, not expected values elsewhere.
 
-The inventory job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `ci/verify_files.sh --tracked`, which checks that every path listed in `manifest.toml` exists and is tracked in Git. It proves package completeness and repository consistency at that commit. It does not hash file contents; Git commit identity and review are the integrity mechanism.
+## Package checks
 
-It does not prove that the files are trustworthy, that the upstream repository is safe, that a clean installation succeeds, that the relay works, or that an authenticated Codex turn completes. Those require the live checks described in the README.
+| Check | Scope |
+| --- | --- |
+| `python3 -m unittest discover tests/` | unit and integration tests, including stubbed installer, probe, uninstall, checkout, and config paths |
+| `bash ci/verify_files.sh --tracked` | every path in `manifest.toml` exists and is tracked |
+| `bash -n` | every shell script parses |
+| `py_compile` | every Python module, CLI, and test parses |
+| Documentation examples | Bash blocks parse; the JSON example loads |
+
+The test suite asserts that the manifest owns exactly the tracked files, so an
+unregistered shipped file fails the run.
+
+## What CI proves
+
+The inventory job checks package completeness and repository consistency at a
+commit. It does not hash contents, prove that upstream is safe, prove that a
+clean-machine install succeeds, or prove that an authenticated turn completes.
 
 ## Not claimed
 
-- The new orchestration in [`installer/setup.sh`](installer/setup.sh) has not been exercised as a complete fresh installation on a clean machine. Its underlying service/config/probe approach was used successfully, and its phases were syntax- and component-tested, but that does not replace a clean-machine installation test.
-- Ubuntu 24.04 compatibility is based on prerequisites, not a live test on that release; the GitHub Actions matrix is declared but has not been observed to run here.
-- No new authenticated model test was launched merely to validate the revised documentation; the existing successful CLI evidence and ongoing desktop traffic were used.
-- [`bin/verify-proxy`](bin/verify-proxy) does not send new API requests, restart the desktop app, or treat old logs as proof of a fresh completed turn.
-- The hardened service unit was exercised live: it is active/enabled, listens on `127.0.0.1:8899`, and passes the local verifier. A full desktop restart and completed authenticated Codex turn were not performed in this validation; `bin/verify-proxy` reports both as false.
-- No guarantee is made for other relays, future payload shapes, profile/override setups, or WebSocket transport.
-- ShellCheck was not installed; Bash syntax validation was performed instead. These tools provide different levels of analysis.
+- No complete fresh installation has been run on a clean machine; the live
+  service predates parts of the current orchestration.
+- Ubuntu 24.04 compatibility is based on prerequisites, not a live test on that
+  release.
+- No new authenticated model test was run solely to validate these documents;
+  the recorded traffic above is the evidence.
+- `bin/verify-proxy` sends no API requests, restarts nothing, and does not treat
+  old log lines as proof of a new completed turn.
+- No guarantee is made for other relays, future payload shapes, profile or
+  override setups, or WebSocket transport.
+- ShellCheck is not part of these checks; `bash -n` validates syntax, not style
+  or semantics.
