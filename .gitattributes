@@ -1,0 +1,5 @@
+# Keep every tracked text file, and every checkout of it, on LF. This keeps
+# shell and Python scripts runnable on Windows-mounted worktrees.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf

@@ -121,6 +121,33 @@ class ConfigEditorTests(unittest.TestCase):
         name = Path(result['backup']).name
         self.assertRegex(name, r'^config\.toml\.bak\.strip-proxy\.\d{8}T\d{6}\.\d{6}Z$')
 
+    def test_apply_migrates_between_local_ports(self):
+        change(self.path, 8899, 'apply')
+        result = change(self.path, 9900, 'apply')
+        self.assertTrue(result['changed'])
+        self.assertEqual(result['current_url'], 'http://127.0.0.1:8899/v1')
+        self.assertEqual(result['target_url'], 'http://127.0.0.1:9900/v1')
+        self.assertIn('http://127.0.0.1:9900/v1', self.path.read_text())
+
+    def test_check_accepts_another_local_port(self):
+        change(self.path, 9900, 'apply')
+        result = change(self.path, 8899, 'check')
+        self.assertFalse(result['changed'])
+        self.assertEqual(result['current_url'], 'http://127.0.0.1:9900/v1')
+
+    def test_restore_from_custom_port_uses_default_port_argument(self):
+        change(self.path, 9900, 'apply')
+        result = change(self.path, 8899, 'restore')
+        self.assertTrue(result['changed'])
+        self.assertEqual(result['target_url'], config_editor.DIRECT)
+        self.assertEqual(self.path.read_text(), BASE)
+
+    def test_non_loopback_proxy_style_urls_refused(self):
+        for url in ('http://localhost:8899/v1', 'http://127.0.0.1:80/v1',
+                    'http://192.0.2.10:8899/v1'):
+            with self.subTest(url=url):
+                self.assert_refusal(BASE.replace('https://agentrouter.org/v1', url))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

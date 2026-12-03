@@ -15,6 +15,7 @@ if str(PACKAGE_ROOT) not in sys.path:
 from src import service
 from src.config_io import read_config
 from src.env import config_path
+from src.errors import run_cli
 from src.manifest import COMMIT, DEFAULT_PORT, SHA256, UPSTREAM
 from src.sanitizer_check import extract_and_run
 
@@ -30,8 +31,10 @@ def require(condition, message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=config_path())
-    parser.add_argument('--port', type=int, default=DEFAULT_PORT)
+    parser.add_argument('--config', type=Path,
+                        help='Codex config path (default: config.toml under CODEX_HOME or ~/.codex).')
+    parser.add_argument('--port', type=int,
+                        help='Listening port (default: inferred from the running service, then the manifest default).')
     parser.add_argument('--service-only', action='store_true',
                         help='Skip the Codex config check before it has been edited.')
     args = parser.parse_args()
@@ -39,57 +42,63 @@ def main():
     source = repo / 'codex_strip_proxy.py'
     state = Path.home() / '.local/state/codex-strip-proxy'
     require(run('git', '-C', str(repo), 'rev-parse', 'HEAD') == COMMIT, 'Unexpected proxy commit.')
-    require(not run('git', '-C', str(repo), 'status', '--porcelain'), 'Proxy checkout contains changes.')
+    changes = run('git', '-C', str(repo), 'status', '--porcelain', '--untracked-files=all')
+    require(not changes, 'Proxy checkout contains changes: ' + ', '.join(changes.splitlines()[:5]))
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     require(digest == SHA256, 'Proxy source checksum differs from the audited version.')
 
     extract_and_run(source)
 
-    properties = ['ActiveState', 'SubState', 'UnitFileState', 'MainPID', 'NRestarts',
-                  'NoNewPrivileges', 'UMask', 'DropInPaths']
+    properties = ['LoadState', 'ActiveState', 'SubState', 'UnitFileState', 'MainPID',
+                  'NRestarts', 'NoNewPrivileges', 'UMask', 'DropInPaths']
     service_state = service.query(properties)
-    for key, expected_value in [('ActiveState', 'active'), ('SubState', 'running'),
-                                ('UnitFileState', 'enabled'), ('NoNewPrivileges', 'yes'),
+    require(service_state.get('LoadState') != 'not-found',
+            'service is not installed; run installer/setup.sh first')
+    require(service_state.get('ActiveState') == 'active'
+            and service_state.get('SubState') == 'running',
+            'service is not running; start it with systemctl --user start codex-strip-proxy')
+    for key, expected_value in [('UnitFileState', 'enabled'), ('NoNewPrivileges', 'yes'),
                                 ('UMask', '0077')]:
         service.assert_property(service_state, key, expected_value)
     require(not service_state['DropInPaths'], 'Review service drop-ins before verification.')
     pid = service_state['MainPID']
+    require(pid not in ('', '0'), 'service is not running; check systemctl --user status codex-strip-proxy')
     proc = Path('/proc') / pid
     command = proc.joinpath('cmdline').read_bytes().split(b'\0')
-    expected_command = ['/usr/bin/python3', '-I', str(source), str(args.port), UPSTREAM]
+    port = args.port
+    if port is None:
+        port = service.port_from_command(command, source, DEFAULT_PORT)
+    expected_command = ['/usr/bin/python3', '-I', str(source), str(port), UPSTREAM]
     require(command == [s.encode() for s in expected_command] + [b''], 'Running process does not match the pinned service command.')
     environment = proc.joinpath('environ').read_bytes().split(b'\0')
     require(not any(s.startswith(b'DUMP_DIR=') for s in environment), 'DUMP_DIR is present in the running service.')
     require(('LOG=' + str(state / 'proxy.log')).encode() in environment, 'Unexpected running log path.')
-    listeners = run('ss', '-H', '-ltnp', f'sport = :{args.port}').splitlines()
+    listeners = run('ss', '-H', '-ltnp', f'sport = :{port}').splitlines()
     require(bool(listeners), 'No listener found.')
     for line in listeners:
-        require(line.split()[3] == f'127.0.0.1:{args.port}' and f'pid={pid},' in line,
+        require(line.split()[3] == f'127.0.0.1:{port}' and f'pid={pid},' in line,
                 'Port has an unexpected address or owner.')
 
     result = {'checked_at_utc': datetime.now(timezone.utc).isoformat(),
               'result': 'PASS: local checks only', 'commit': COMMIT, 'sha256': digest,
               'sanitizer_checks': 'passed', 'service': service_state,
-              'listener': f'127.0.0.1:{args.port}',
+              'listener': f'127.0.0.1:{port}',
               'request_dumping_disabled': True,
               'fresh_authenticated_turn_verified': False,
               'desktop_restart_verified_by_this_script': False}
     if not args.service_only:
-        _, _, provider, settings = read_config(args.config)
-        require(settings.get('base_url') == f'http://127.0.0.1:{args.port}/v1',
+        config = args.config or config_path()
+        _, _, provider, settings = read_config(config)
+        require(settings.get('base_url') == f'http://127.0.0.1:{port}/v1',
                 'Selected provider is not pointing at this proxy.')
         require(settings.get('wire_api', 'responses') == 'responses', 'Provider does not use Responses.')
         require(not settings.get('supports_websockets', False),
                 'Provider enables unsupported WebSocket transport.')
-        result.update(config=str(args.config), provider=provider, base_url=settings['base_url'])
+        result.update(config=str(config), provider=provider, base_url=settings['base_url'])
     log = state / 'proxy.log'
     result['recent_log_entries'] = log.read_text().splitlines()[-10:] if log.exists() else []
     print(json.dumps(result, indent=2))
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except (OSError, ValueError, KeyError, StopIteration, subprocess.CalledProcessError) as error:
-        print('STOP: ' + str(error), file=sys.stderr)
-        sys.exit(1)
+    sys.exit(run_cli(main))

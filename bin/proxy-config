@@ -11,6 +11,7 @@ if str(PACKAGE_ROOT) not in sys.path:
 
 from src.config_editor import change
 from src.env import config_path
+from src.errors import run_cli
 from src.manifest import DEFAULT_PORT
 
 
@@ -20,13 +21,9 @@ def main():
     parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--mode', choices=['check', 'apply', 'restore'], default='check')
     args = parser.parse_args()
-    try:
-        print(json.dumps(change(args.config, args.port, args.mode), indent=2))
-    except (OSError, ValueError, KeyError) as error:
-        print('STOP: ' + str(error), file=sys.stderr)
-        return 1
+    print(json.dumps(change(args.config, args.port, args.mode), indent=2))
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(run_cli(main))

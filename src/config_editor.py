@@ -13,6 +13,18 @@ from .config_io import read_config
 from .manifest import UPSTREAM
 
 DIRECT = f'{UPSTREAM}/v1'
+LOCAL = re.compile(r'^http://127\.0\.0\.1:(?P<port>[0-9]{1,5})/v1$')
+
+
+def _local_port(url):
+    """Return the port when url is a loopback proxy URL in range, else None."""
+    if not isinstance(url, str):
+        return None
+    match = LOCAL.fullmatch(url)
+    if match is None:
+        return None
+    port = int(match.group('port'))
+    return port if 1024 <= port <= 65535 else None
 
 
 def prepare(raw: bytes, data: dict, provider: str, target: str) -> bytes:
@@ -49,15 +61,20 @@ def change(path: Path, port: int, mode: str) -> dict:
         raise ValueError('Port must be between 1024 and 65535.')
     path = Path(path)
     raw, data, provider, settings = read_config(path)
-    local = f'http://127.0.0.1:{port}/v1'
     current = settings.get('base_url')
-    if current not in (DIRECT, local):
-        raise ValueError('Selected provider URL is neither agentrouter.org/v1 nor the requested local proxy.')
+    if current != DIRECT and _local_port(current) is None:
+        raise ValueError('Selected provider URL is neither agentrouter.org/v1 nor a local proxy URL.')
     if settings.get('wire_api', 'responses') != 'responses':
         raise ValueError('The selected provider must use the Responses API.')
     if settings.get('supports_websockets', False):
         raise ValueError('This pinned proxy does not support WebSockets. Review the provider transport first.')
-    target = DIRECT if mode == 'restore' else local
+    # restore always returns to the direct URL; the requested port only chooses
+    # the local target for check and apply, so a custom-port install can be
+    # restored without repeating its port.
+    if mode == 'restore':
+        target = DIRECT
+    else:
+        target = f'http://127.0.0.1:{port}/v1'
     updated = prepare(raw, data, provider, target)
     result = {'config': str(path), 'provider': provider, 'current_url': current,
               'target_url': target, 'mode': mode, 'changed': False}
