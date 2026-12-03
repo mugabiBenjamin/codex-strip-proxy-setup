@@ -15,6 +15,7 @@ if str(PACKAGE_ROOT) not in sys.path:
 from src import service
 from src.config_io import read_config
 from src.env import config_path
+from src.errors import run_cli
 from src.manifest import COMMIT, DEFAULT_PORT, SHA256, UPSTREAM
 from src.sanitizer_check import extract_and_run
 
@@ -90,8 +91,4 @@ def main():
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except (OSError, ValueError, KeyError, StopIteration, subprocess.CalledProcessError) as error:
-        print('STOP: ' + str(error), file=sys.stderr)
-        sys.exit(1)
+    sys.exit(run_cli(main))

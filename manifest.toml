@@ -25,6 +25,7 @@ owned_files = [
   "src/__init__.py",
   "src/manifest.py",
   "src/env.py",
+  "src/errors.py",
   "src/config_io.py",
   "src/config_editor.py",
   "src/service.py",
