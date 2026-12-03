@@ -4,41 +4,55 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   syntax:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Bash syntax
         run: |
-          status=0
+          set -euo pipefail
           while IFS= read -r -d '' file; do
-            bash -n "$file" || status=1
-          done < <(find . -name '*.sh' -type f -print0)
-          exit "$status"
+            bash -n "$file"
+          done < <(find . -name '*.sh' -type f -not -path './.git/*' -print0)
       - name: Python syntax
-        run: find . -name '*.py' -type f -exec python3 -m py_compile {} +
+        run: |
+          set -euo pipefail
+          find . -name '*.py' -type f -not -path './.git/*' -print0 \
+            | xargs -0 /usr/bin/python3 -m py_compile
+      - name: Documentation examples
+        run: /usr/bin/python3 ci/verify_docs.py
 
   tests:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
+        os: [ubuntu-24.04, ubuntu-latest]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Unit tests
-        run: python3 -m unittest discover tests/ -v
+        run: /usr/bin/python3 -m unittest discover tests/ -v
 
   inventory:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Verify shipped file inventory
         run: bash ci/verify_files.sh --tracked
