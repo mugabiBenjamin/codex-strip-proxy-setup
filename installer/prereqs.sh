@@ -12,4 +12,4 @@ done
 /usr/bin/python3 -c 'import tomllib' \
     || fail 'The standard-library tomllib module is unavailable.'
 systemctl --user show-environment >/dev/null \
-    || fail 'Cannot reach your user systemd manager. Run in a logged-in desktop terminal.'
+    || fail 'Cannot reach your user systemd manager. Run as your regular user in a systemd-enabled Ubuntu session.'
