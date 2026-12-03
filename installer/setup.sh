@@ -2,7 +2,7 @@
 # Orchestration only: sequence the reviewed install phases.
 set -euo pipefail
 umask 077
-trap 'printf "Setup stopped at line %s. Read the error above; partial files are retained.\n" "$LINENO" >&2' ERR
+trap 'printf "Setup stopped during %s at line %s. Read the error above; partial files are retained.\n" "${phase:-startup}" "$LINENO" >&2' ERR
 
 fail() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
 usage() { printf 'Usage: bash installer/setup.sh [--service-only]\n'; }
@@ -55,10 +55,13 @@ export PORT UPSTREAM COMMIT SHA256 REPO DIR UNIT TEMPLATE
 # Preview before downloading or changing anything. Does not print API keys.
 # A service-only host has no Codex configuration to preview or edit.
 if [[ "$service_only" == false ]]; then
+    phase='configuration preview'
     /usr/bin/python3 "$PACKAGE_ROOT/bin/proxy-config" --port "$PORT" --mode check
 fi
 
+phase='prerequisites'
 bash "$HERE/prereqs.sh"
+phase='shipped-file inventory'
 bash "$PACKAGE_ROOT/ci/verify_files.sh"
 
 mkdir -p "$STATE" "$(dirname -- "$DIR")" "$(dirname -- "$UNIT")"
@@ -66,9 +69,12 @@ RUN="$(mktemp -d "$STATE/setup-XXXXXXXX")"
 export RUN
 printf 'Setup evidence directory: %s\n' "$RUN"
 
+phase='proxy download and service install'
 bash "$HERE/service_install.sh"
+phase='keyless forwarding probe'
 bash "$HERE/probe.sh"
 
+phase='service verification'
 /usr/bin/python3 "$PACKAGE_ROOT/bin/verify-proxy" --port "$PORT" --service-only \
     | tee "$RUN/service-check.json"
 
@@ -76,8 +82,10 @@ if [[ "$service_only" == true ]]; then
     printf '\nProxy service installed and locally checked. Saved evidence: %s\n' "$RUN"
     printf 'Continue with the OpenCode setup and authenticated checks in opencode_proxy.md.\n'
 else
+    phase='provider URL update'
     /usr/bin/python3 "$PACKAGE_ROOT/bin/proxy-config" --port "$PORT" --mode apply \
         | tee "$RUN/config-change.json"
+    phase='final verification'
     /usr/bin/python3 "$PACKAGE_ROOT/bin/verify-proxy" --port "$PORT" \
         | tee "$RUN/final-check.json"
     printf '\nInstalled and locally checked. Saved evidence: %s\n' "$RUN"
