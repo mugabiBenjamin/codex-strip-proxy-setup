@@ -47,15 +47,20 @@ def main():
 
     extract_and_run(source)
 
-    properties = ['ActiveState', 'SubState', 'UnitFileState', 'MainPID', 'NRestarts',
-                  'NoNewPrivileges', 'UMask', 'DropInPaths']
+    properties = ['LoadState', 'ActiveState', 'SubState', 'UnitFileState', 'MainPID',
+                  'NRestarts', 'NoNewPrivileges', 'UMask', 'DropInPaths']
     service_state = service.query(properties)
-    for key, expected_value in [('ActiveState', 'active'), ('SubState', 'running'),
-                                ('UnitFileState', 'enabled'), ('NoNewPrivileges', 'yes'),
+    require(service_state.get('LoadState') != 'not-found',
+            'service is not installed; run installer/setup.sh first')
+    require(service_state.get('ActiveState') == 'active'
+            and service_state.get('SubState') == 'running',
+            'service is not running; start it with systemctl --user start codex-strip-proxy')
+    for key, expected_value in [('UnitFileState', 'enabled'), ('NoNewPrivileges', 'yes'),
                                 ('UMask', '0077')]:
         service.assert_property(service_state, key, expected_value)
     require(not service_state['DropInPaths'], 'Review service drop-ins before verification.')
     pid = service_state['MainPID']
+    require(pid not in ('', '0'), 'service is not running; check systemctl --user status codex-strip-proxy')
     proc = Path('/proc') / pid
     command = proc.joinpath('cmdline').read_bytes().split(b'\0')
     expected_command = ['/usr/bin/python3', '-I', str(source), str(args.port), UPSTREAM]
