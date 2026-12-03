@@ -10,17 +10,21 @@ done
 PACKAGE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$(dirname -- "$DIR")" "$(dirname -- "$UNIT")"
 
-if [[ -e "$DIR" || -L "$DIR" ]]; then
-    [[ -d "$DIR/.git" && ! -L "$DIR" ]] || fail 'Proxy directory already exists and is not a regular Git checkout.'
-    [[ "$(git -C "$DIR" config --get remote.origin.url)" == "$REPO" ]] || fail 'Existing checkout has a different origin.'
-    [[ -z "$(git -C "$DIR" status --porcelain --untracked-files=all)" ]] || fail 'Existing checkout has local changes; preserve/review them first.'
-    [[ "$(git -C "$DIR" rev-parse HEAD)" == "$COMMIT" ]] || fail 'Existing checkout is at another revision; it was not changed.'
-else
-    git clone --quiet "$REPO" "$DIR"
-    git -c advice.detachedHead=false -C "$DIR" checkout --quiet --detach "$COMMIT"
-fi
-[[ "$(git -C "$DIR" rev-parse HEAD)" == "$COMMIT" ]] || fail 'Commit verification failed.'
-printf '%s  %s\n' "$SHA256" "$DIR/codex_strip_proxy.py" | sha256sum --check
+# Clone or validate the pinned checkout through src.proxy_checkout. Expected
+# failures raise ValueError and are reported as a STOP line.
+checkout_status="$(PYTHONPATH="$PACKAGE_ROOT" /usr/bin/python3 - "$DIR" "$REPO" "$COMMIT" "$SHA256" <<'PY'
+import sys
+from src.errors import run_cli
+from src.proxy_checkout import ensure_checkout
+
+def main():
+    print(ensure_checkout(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]))
+    return 0
+
+sys.exit(run_cli(main))
+PY
+)"
+printf 'Proxy checkout: %s\n' "$checkout_status"
 git -C "$DIR" log -1 --format='%H %s' | tee "$RUN/revision.txt"
 printf '\nRead the entire script below before continuing:\n'
 cat "$DIR/codex_strip_proxy.py"
