@@ -11,14 +11,32 @@ def _git(directory, *args):
         ['git', '-C', str(directory), *args], text=True).strip()
 
 
+def _has_commit(directory, commit):
+    """Return True when commit resolves inside directory."""
+    return subprocess.run(
+        ['git', '-C', str(directory), 'cat-file', '-e', f'{commit}^{{commit}}'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def _fetch(directory):
+    """Fetch origin, reporting a failure as an actionable refusal."""
+    result = subprocess.run(['git', '-C', str(directory), 'fetch', '--quiet', 'origin'],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise ValueError(
+            f'cannot fetch the pinned revision: {result.stderr.strip() or "git fetch failed"}')
+
+
 def ensure_checkout(directory, repository, commit, sha256, filename='codex_strip_proxy.py'):
     """Clone the proxy or validate an existing checkout, then verify its checksum.
 
-    Returns a short status: 'cloned' for a fresh checkout or 'already-current'
-    when an existing checkout is already at the pinned revision. Raises
+    Returns a short status: 'cloned' for a fresh checkout, 'already-current'
+    when an existing checkout is already at the pinned revision, or
+    'checked-out' when a clean existing checkout was advanced to it. Raises
     ValueError, without discarding anything, when the target is a symlink, is
-    not a Git checkout, has another origin, has local changes, or is at a
-    different revision. Raises ValueError when filename does not match sha256.
+    not a Git checkout, has another origin, has local changes, or needs a
+    revision that origin does not provide. Raises ValueError when filename
+    does not match sha256.
     """
     directory = Path(directory)
     if directory.is_symlink():
@@ -40,9 +58,15 @@ def ensure_checkout(directory, repository, commit, sha256, filename='codex_strip
             preview = ', '.join(changes.splitlines()[:5])
             raise ValueError(f'existing checkout has local changes: {preview}')
         head = _git(directory, 'rev-parse', 'HEAD')
-        if head != commit:
-            raise ValueError(f'existing checkout is at {head}, not the pinned {commit}')
-        status = 'already-current'
+        if head == commit:
+            status = 'already-current'
+        else:
+            _fetch(directory)
+            if not _has_commit(directory, commit):
+                raise ValueError(f'pinned revision {commit} is not available from origin')
+            subprocess.run(['git', '-c', 'advice.detachedHead=false', '-C', str(directory),
+                            'checkout', '--quiet', '--detach', commit], check=True)
+            status = 'checked-out'
 
     head = _git(directory, 'rev-parse', 'HEAD')
     if head != commit:

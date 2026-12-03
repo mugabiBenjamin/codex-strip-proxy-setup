@@ -58,6 +58,22 @@ class ProxyCheckoutTests(unittest.TestCase):
         status = ensure_checkout(self.target, str(self.origin), self.second, self.second_digest)
         self.assertEqual(status, 'already-current')
 
+    def test_clean_older_checkout_is_advanced_to_the_pin(self):
+        self.assertEqual(
+            ensure_checkout(self.target, str(self.origin), self.first, self.first_digest),
+            'cloned')
+        self.assertEqual(
+            ensure_checkout(self.target, str(self.origin), self.second, self.second_digest),
+            'checked-out')
+        self.assertEqual(git(self.target, 'rev-parse', 'HEAD'), self.second)
+        self.assertEqual((self.target / PROXY).read_text(), 'version two\n')
+
+    def test_unknown_revision_is_refused_and_checkout_preserved(self):
+        ensure_checkout(self.target, str(self.origin), self.first, self.first_digest)
+        with self.assertRaisesRegex(ValueError, r'is not available from origin'):
+            ensure_checkout(self.target, str(self.origin), '0' * 40, self.second_digest)
+        self.assertEqual(git(self.target, 'rev-parse', 'HEAD'), self.first)
+
     def test_dirty_checkout_is_refused_and_preserved(self):
         ensure_checkout(self.target, str(self.origin), self.second, self.second_digest)
         (self.target / PROXY).write_text('local edit\n')
