@@ -42,5 +42,6 @@ owned_files = [
   "tests/test_config_editor.py",
   "tests/test_service_template.py",
   "tests/test_sanitizer_check.py",
+  "tests/test_setup.py",
   "ci/verify_files.sh",
 ]
