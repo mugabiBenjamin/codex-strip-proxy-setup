@@ -39,6 +39,7 @@ owned_files = [
   "installer/prereqs.sh",
   "installer/service_install.sh",
   "installer/probe.sh",
+  "installer/uninstall.sh",
   "templates/codex-strip-proxy.service.tmpl",
   "tests/test_manifest.py",
   "tests/test_errors.py",
@@ -51,5 +52,6 @@ owned_files = [
   "tests/test_service_template.py",
   "tests/test_sanitizer_check.py",
   "tests/test_setup.py",
+  "tests/test_uninstall.py",
   "ci/verify_files.sh",
 ]
