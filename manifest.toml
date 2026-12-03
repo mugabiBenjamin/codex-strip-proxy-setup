@@ -17,6 +17,7 @@ version = "1.0.0"
 # these paths exist; CI also requires them to be tracked in Git.
 owned_files = [
   ".gitignore",
+  ".gitattributes",
   "LICENSE",
   "README.md",
   "VALIDATION.md",
