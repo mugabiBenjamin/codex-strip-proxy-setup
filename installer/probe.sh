@@ -7,11 +7,12 @@ for name in PORT UPSTREAM RUN; do
     [[ -n "${!name:-}" ]] || fail "probe.sh requires $name."
 done
 
-# Deliberately send no key. Do not use curl --fail: the expected 401 is an HTTP result.
-direct_code="$(curl --silent --show-error --connect-timeout 10 --max-time 45 \
+# Deliberately send no key. Do not use curl --fail: the expected 401 is an HTTP
+# result. -q skips curlrc so a configured credential or --fail cannot mask the result.
+direct_code="$(curl -q --silent --show-error --connect-timeout 10 --max-time 45 \
     --output "$RUN/direct-body.json" --write-out '%{http_code}' \
     --header 'Content-Type: application/json' --data '{}' "$UPSTREAM/v1/responses")"
-proxy_code="$(curl --silent --show-error --noproxy '*' --connect-timeout 10 --max-time 45 \
+proxy_code="$(curl -q --silent --show-error --noproxy '*' --connect-timeout 10 --max-time 45 \
     --output "$RUN/proxy-body.json" --write-out '%{http_code}' \
     --header 'Content-Type: application/json' --data '{}' "http://127.0.0.1:$PORT/v1/responses")"
 printf 'Unauthenticated direct=%s proxy=%s\n' "$direct_code" "$proxy_code" | tee "$RUN/probe-status.txt"
