@@ -10,12 +10,31 @@ def read_config(path: Path):
 
     Only the selected model provider is inspected. Profiles are refused because
     they can change which provider is effective at launch time.
+
+    Every failure names the path and the reason so an operator can fix the
+    config without guessing.
     """
     path = Path(path)
-    if path.is_symlink() or not path.is_file():
-        raise ValueError('Config must be an existing regular file, not a symlink.')
-    raw = path.read_bytes()
-    data = tomllib.loads(raw.decode('utf-8'))
+    if path.is_symlink():
+        raise ValueError(f'config must not be a symlink: {path}')
+    if not path.exists():
+        raise ValueError(f'config not found: {path}')
+    if not path.is_file():
+        raise ValueError(f'config is not a regular file: {path}')
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        reason = error.strerror or str(error)
+        raise ValueError(f'cannot read config {path}: {reason}') from None
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        raise ValueError(f'config is not UTF-8 text: {path}') from None
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f'invalid TOML in {path}: {error}') from None
+
     if data.get('profile') or data.get('profiles'):
         raise ValueError('Profiles detected. Identify the effective profile/config before using this helper.')
     provider = data.get('model_provider')

@@ -44,7 +44,7 @@ class ConfigIoTests(unittest.TestCase):
     def test_symlink_refused(self):
         link = self.path.parent / 'link.toml'
         link.symlink_to(self.path)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, r'config must not be a symlink: '):
             read_config(link)
 
     def test_profiles_refused(self):
@@ -63,8 +63,17 @@ class ConfigIoTests(unittest.TestCase):
             read_config(self.path)
 
     def test_missing_file_refused(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, r'config not found: .*missing\.toml'):
             read_config(self.path.parent / 'missing.toml')
+
+    def test_directory_refused(self):
+        with self.assertRaisesRegex(ValueError, r'config is not a regular file: '):
+            read_config(self.path.parent)
+
+    def test_invalid_toml_names_the_path(self):
+        self.write('model_provider = "x"\n[model_providers.x\n')
+        with self.assertRaisesRegex(ValueError, r'invalid TOML in .*config\.toml: '):
+            read_config(self.path)
 
 
 if __name__ == '__main__':

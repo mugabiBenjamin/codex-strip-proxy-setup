@@ -126,7 +126,7 @@ print(os.environ.get('TEST_PROXY_STATUS', '401') if local else '401', end='')
     def test_default_requires_a_codex_config_before_installing(self):
         result = self.setup()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('existing regular file', result.stderr)
+        self.assertIn('config not found', result.stderr)
         self.assertFalse(self.events.exists())
 
     def test_service_only_uses_the_custom_port(self):
