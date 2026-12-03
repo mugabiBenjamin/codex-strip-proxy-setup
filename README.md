@@ -22,7 +22,7 @@ Profiles, config overrides, and WebSocket transport are not supported.
 | User | Run as your desktop user, never with `sudo` |
 
 An OpenCode-only host needs no Codex configuration; see
-[Proxy only](#options).
+[`opencode_proxy.md`](opencode_proxy.md).
 
 ```bash
 bash ./installer/prereqs.sh
