@@ -21,11 +21,6 @@ def assert_property(service, key, expected):
         raise ValueError(f'Unexpected service {key}: {actual!r} (expected {expected!r})')
 
 
-def main_pid():
-    """Return the service's main PID as a string."""
-    return query(['MainPID'])['MainPID']
-
-
 def port_from_command(command, script, default):
     """Return the port following script in a NUL-split process command line.
 
@@ -38,8 +33,3 @@ def port_from_command(command, script, default):
         return int(parts[parts.index(str(script)) + 1])
     except (ValueError, IndexError):
         return default
-
-
-def drop_in_paths():
-    """Return the service's DropInPaths value (empty when there are none)."""
-    return query(['DropInPaths'])['DropInPaths']
