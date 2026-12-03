@@ -26,6 +26,20 @@ def main_pid():
     return query(['MainPID'])['MainPID']
 
 
+def port_from_command(command, script, default):
+    """Return the port following script in a NUL-split process command line.
+
+    Falls back to default when the command line does not carry a numeric port
+    after the expected script path, so verification reports a mismatch rather
+    than failing on parsing.
+    """
+    parts = [part.decode() if isinstance(part, bytes) else str(part) for part in command if part]
+    try:
+        return int(parts[parts.index(str(script)) + 1])
+    except (ValueError, IndexError):
+        return default
+
+
 def drop_in_paths():
     """Return the service's DropInPaths value (empty when there are none)."""
     return query(['DropInPaths'])['DropInPaths']
