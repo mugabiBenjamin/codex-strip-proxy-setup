@@ -30,7 +30,8 @@ def require(condition, message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=config_path())
+    parser.add_argument('--config', type=Path,
+                        help='Codex config path (default: config.toml under CODEX_HOME or ~/.codex).')
     parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--service-only', action='store_true',
                         help='Skip the Codex config check before it has been edited.')
@@ -75,13 +76,14 @@ def main():
               'fresh_authenticated_turn_verified': False,
               'desktop_restart_verified_by_this_script': False}
     if not args.service_only:
-        _, _, provider, settings = read_config(args.config)
+        config = args.config or config_path()
+        _, _, provider, settings = read_config(config)
         require(settings.get('base_url') == f'http://127.0.0.1:{args.port}/v1',
                 'Selected provider is not pointing at this proxy.')
         require(settings.get('wire_api', 'responses') == 'responses', 'Provider does not use Responses.')
         require(not settings.get('supports_websockets', False),
                 'Provider enables unsupported WebSocket transport.')
-        result.update(config=str(args.config), provider=provider, base_url=settings['base_url'])
+        result.update(config=str(config), provider=provider, base_url=settings['base_url'])
     log = state / 'proxy.log'
     result['recent_log_entries'] = log.read_text().splitlines()[-10:] if log.exists() else []
     print(json.dumps(result, indent=2))
