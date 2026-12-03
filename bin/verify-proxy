@@ -42,7 +42,8 @@ def main():
     source = repo / 'codex_strip_proxy.py'
     state = Path.home() / '.local/state/codex-strip-proxy'
     require(run('git', '-C', str(repo), 'rev-parse', 'HEAD') == COMMIT, 'Unexpected proxy commit.')
-    require(not run('git', '-C', str(repo), 'status', '--porcelain'), 'Proxy checkout contains changes.')
+    changes = run('git', '-C', str(repo), 'status', '--porcelain', '--untracked-files=all')
+    require(not changes, 'Proxy checkout contains changes: ' + ', '.join(changes.splitlines()[:5]))
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     require(digest == SHA256, 'Proxy source checksum differs from the audited version.')
 
