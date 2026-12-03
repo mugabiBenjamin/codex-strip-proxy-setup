@@ -6,9 +6,10 @@ fail() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
 for name in PORT UPSTREAM RUN; do
     [[ -n "${!name:-}" ]] || fail "probe.sh requires $name."
 done
+PACKAGE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Deliberately send no key. Do not use curl --fail: the expected 401 is an HTTP
-# result. -q skips curlrc so a configured credential or --fail cannot mask the result.
+# result. -q skips curlrc so a configured credential or --fail cannot mask it.
 direct_code="$(curl -q --silent --show-error --connect-timeout 10 --max-time 45 \
     --output "$RUN/direct-body.json" --write-out '%{http_code}' \
     --header 'Content-Type: application/json' --data '{}' "$UPSTREAM/v1/responses")"
@@ -16,5 +17,8 @@ proxy_code="$(curl -q --silent --show-error --noproxy '*' --connect-timeout 10 -
     --output "$RUN/proxy-body.json" --write-out '%{http_code}' \
     --header 'Content-Type: application/json' --data '{}' "http://127.0.0.1:$PORT/v1/responses")"
 printf 'Unauthenticated direct=%s proxy=%s\n' "$direct_code" "$proxy_code" | tee "$RUN/probe-status.txt"
-[[ "$direct_code" == 401 && "$proxy_code" == 401 ]] || fail 'Expected 401 from both probes. Config unchanged; inspect the saved results.'
-cmp -s "$RUN/direct-body.json" "$RUN/proxy-body.json" || fail 'Probe bodies differ. Config unchanged; inspect results before proceeding.'
+[[ "$direct_code" == 401 && "$proxy_code" == 401 ]] \
+    || fail 'Expected 401 from both probes. Config unchanged; inspect the saved results.'
+PYTHONPATH="$PACKAGE_ROOT" /usr/bin/python3 -m src.probe_compare \
+    "$RUN/direct-body.json" "$RUN/proxy-body.json" \
+    || fail 'Probe bodies differ. Config unchanged; inspect the saved results before proceeding.'
