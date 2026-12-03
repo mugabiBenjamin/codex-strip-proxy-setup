@@ -21,6 +21,8 @@ owned_files = [
   "LICENSE",
   "README.md",
   "VALIDATION.md",
+  "W11_agentRouter_guide.md",
+  "opencode_proxy.md",
   ".github/workflows/ci.yml",
   "manifest.toml",
   "src/__init__.py",
@@ -54,5 +56,6 @@ owned_files = [
   "tests/test_sanitizer_check.py",
   "tests/test_setup.py",
   "tests/test_uninstall.py",
+  "tests/test_inventory.py",
   "ci/verify_files.sh",
 ]
