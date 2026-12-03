@@ -125,6 +125,30 @@ class UninstallTests(unittest.TestCase):
         self.assertIn('base_url = "https://agentrouter.org/v1"',
                       (self.codex / 'config.toml').read_text())
 
+    def test_purge_without_apply_is_a_usage_error(self):
+        result = self.uninstall('--purge')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('--purge requires --apply', result.stderr)
+        self.assertTrue(self.checkout.is_dir())
+
+    def test_purge_requires_the_confirmation_word(self):
+        result = self.uninstall('--apply', '--purge', stdin='confirm\nno\n')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Cancelled; nothing changed', result.stderr)
+        self.assertTrue(self.checkout.is_dir())
+        self.assertTrue(self.state.is_dir())
+        self.assertEqual((self.codex / 'config.toml').read_bytes(), CONFIG)
+
+    def test_purge_removes_checkout_and_state_but_keeps_backups(self):
+        backup = self.codex / 'config.toml.bak.strip-proxy.20260101T000000.000000Z'
+        backup.write_bytes(b'original\n')
+        result = self.uninstall('--apply', '--purge', stdin='confirm\npurge\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.checkout.exists())
+        self.assertFalse(self.state.exists())
+        self.assertTrue(backup.is_file())
+        self.assertFalse(self.unit.exists())
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

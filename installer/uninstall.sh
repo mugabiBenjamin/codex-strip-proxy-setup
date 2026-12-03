@@ -4,22 +4,31 @@
 set -euo pipefail
 
 fail() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
-usage() { printf 'Usage: bash installer/uninstall.sh [--apply] [--dry-run]\n'; }
+usage() { printf 'Usage: bash installer/uninstall.sh [--apply] [--purge] [--dry-run]\n'; }
 
 apply=false
+purge=false
 for argument in "$@"; do
     case "$argument" in
         --apply) apply=true ;;
+        --purge) purge=true ;;
         --dry-run) apply=false ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
 done
+if [[ "$purge" == true && "$apply" != true ]]; then
+    usage >&2
+    printf 'STOP: --purge requires --apply.\n' >&2
+    exit 2
+fi
 
 [[ "$EUID" -ne 0 ]] || fail 'Run as your desktop user, without sudo.'
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGE_ROOT="$(cd -- "$HERE/.." && pwd)"
+DIR="$HOME/.local/share/codex-strip-proxy"
+STATE="$HOME/.local/state/codex-strip-proxy"
 UNIT="$HOME/.config/systemd/user/codex-strip-proxy.service"
 CFG="${CODEX_HOME:-$HOME/.codex}/config.toml"
 
@@ -44,9 +53,15 @@ if [[ -f "$UNIT" ]] && ! grep -q 'codex_strip_proxy.py' "$UNIT"; then
 fi
 
 if [[ "$apply" == true ]]; then
-    printf 'This will remove the codex-strip-proxy user service and restore the direct provider URL.\n'
+    printf 'This will remove the codex-strip-proxy user service'
+    [[ "$purge" == true ]] && printf ', its checkout, and its state'
+    printf ' and restore the direct provider URL.\n'
     read -r -p 'Type confirm to continue: ' answer
     [[ "$answer" == confirm ]] || fail 'Cancelled; nothing changed.'
+    if [[ "$purge" == true ]]; then
+        read -r -p "Type purge to also delete $DIR and $STATE: " answer
+        [[ "$answer" == purge ]] || fail 'Cancelled; nothing changed.'
+    fi
 fi
 
 # Restore the provider URL first so a refusal leaves the service untouched.
@@ -67,6 +82,10 @@ if [[ -f "$UNIT" ]]; then
     act systemctl --user daemon-reload
 else
     printf 'no service unit at %s\n' "$UNIT"
+fi
+
+if [[ "$purge" == true ]]; then
+    act rm -rf "$DIR" "$STATE"
 fi
 
 if [[ "$apply" == true ]]; then
