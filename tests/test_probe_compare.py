@@ -1,7 +1,9 @@
 """Tests for src/probe_compare.py, the forwarding parity comparison."""
 import json
+import io
 import subprocess
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 import tempfile
 import unittest
@@ -61,7 +63,16 @@ class MainTests(unittest.TestCase):
     def test_different_bodies_return_one(self):
         left = self.write('left.json', b'{"a": 1}')
         right = self.write('right.json', b'{"a": 2}')
-        self.assertEqual(main([str(left), str(right)]), 1)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main([str(left), str(right)]), 1)
+
+    def test_different_bodies_print_the_reason(self):
+        left = self.write('left.json', b'{"a": 1}')
+        right = self.write('right.json', b'{"a": 2}')
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            main([str(left), str(right)])
+        self.assertIn('json bodies differ', stdout.getvalue())
 
     def test_wrong_argument_count_returns_usage(self):
         self.assertEqual(main([]), 2)

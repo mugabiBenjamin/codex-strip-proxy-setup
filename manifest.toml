@@ -45,6 +45,7 @@ owned_files = [
   "tests/test_service.py",
   "tests/test_proxy_checkout.py",
   "tests/test_probe_compare.py",
+  "tests/test_probe.py",
   "tests/test_config_io.py",
   "tests/test_config_editor.py",
   "tests/test_service_template.py",

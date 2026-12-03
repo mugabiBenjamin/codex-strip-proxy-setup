@@ -10,15 +10,20 @@ PACKAGE_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Deliberately send no key. Do not use curl --fail: the expected 401 is an HTTP
 # result. -q skips curlrc so a configured credential or --fail cannot mask it.
-direct_code="$(curl -q --silent --show-error --connect-timeout 10 --max-time 45 \
-    --output "$RUN/direct-body.json" --write-out '%{http_code}' \
-    --header 'Content-Type: application/json' --data '{}' "$UPSTREAM/v1/responses")"
-proxy_code="$(curl -q --silent --show-error --noproxy '*' --connect-timeout 10 --max-time 45 \
-    --output "$RUN/proxy-body.json" --write-out '%{http_code}' \
-    --header 'Content-Type: application/json' --data '{}' "http://127.0.0.1:$PORT/v1/responses")"
+if ! direct_code="$(curl -q --silent --show-error --connect-timeout 10 --max-time 45 \
+        --output "$RUN/direct-body.json" --write-out '%{http_code}' \
+        --header 'Content-Type: application/json' --data '{}' "$UPSTREAM/v1/responses")"; then
+    fail "Direct probe could not reach $UPSTREAM. Check network access and see $RUN/direct-body.json."
+fi
+if ! proxy_code="$(curl -q --silent --show-error --noproxy '*' --connect-timeout 10 --max-time 45 \
+        --output "$RUN/proxy-body.json" --write-out '%{http_code}' \
+        --header 'Content-Type: application/json' --data '{}' "http://127.0.0.1:$PORT/v1/responses")"; then
+    fail "Proxy probe could not reach 127.0.0.1:$PORT. Check the service and see $RUN/proxy-body.json."
+fi
 printf 'Unauthenticated direct=%s proxy=%s\n' "$direct_code" "$proxy_code" | tee "$RUN/probe-status.txt"
 [[ "$direct_code" == 401 && "$proxy_code" == 401 ]] \
-    || fail 'Expected 401 from both probes. Config unchanged; inspect the saved results.'
-PYTHONPATH="$PACKAGE_ROOT" /usr/bin/python3 -m src.probe_compare \
-    "$RUN/direct-body.json" "$RUN/proxy-body.json" \
-    || fail 'Probe bodies differ. Config unchanged; inspect the saved results before proceeding.'
+    || fail "Expected 401 from both probes (direct=$direct_code proxy=$proxy_code). Config unchanged; inspect the saved results."
+if ! reason="$(PYTHONPATH="$PACKAGE_ROOT" /usr/bin/python3 -m src.probe_compare \
+        "$RUN/direct-body.json" "$RUN/proxy-body.json")"; then
+    fail "Probe bodies differ (${reason:-no detail}). Config unchanged; inspect $RUN/direct-body.json and $RUN/proxy-body.json."
+fi

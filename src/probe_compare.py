@@ -40,7 +40,7 @@ def main(argv):
         return 2
     equal, reason = equivalent(Path(argv[0]).read_bytes(), Path(argv[1]).read_bytes())
     if not equal:
-        print('STOP: probe bodies differ (' + reason + ')', file=sys.stderr)
+        print(reason)
         return 1
     return 0
 
